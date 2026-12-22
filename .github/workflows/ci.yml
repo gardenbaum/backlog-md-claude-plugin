@@ -10,6 +10,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Started by dependabot-auto-merge.yml, whose merges do not trigger `push`.
+  workflow_dispatch:
 
 jobs:
   # The suite without the backlog CLI installed: unit and contract tests run,
