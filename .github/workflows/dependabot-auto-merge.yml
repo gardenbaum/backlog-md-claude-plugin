@@ -1,0 +1,99 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot PR once every check on it is green, provided that all
+# updates in it are minor or patch. Majors stay manual, and so does any update
+# Dependabot does not label with a type (some security fixes).
+# GitHub Actions updates stay manual as well: the token used here may not merge
+# workflow changes.
+#
+# GitHub's own auto-merge only waits for required checks, so it could merge with
+# a red optional one. This workflow looks at all of them.
+#
+# `workflow_run` always executes the copy of this file on the default branch. It
+# never checks out or runs code from the PR; it only calls the GitHub API.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write # start the checks on main after the merge
+  checks: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  merge:
+    name: merge green minor and patch updates
+    if: >-
+      github.server_url == 'https://github.com' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Merge if all updates are minor or patch and all checks are green
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RERUN_ON_MAIN: ci.yml
+        run: |
+          set -euo pipefail
+
+          skip() {
+            echo "::notice::Not merging: $1"
+            exit 0
+          }
+
+          [ -n "$PR" ] || skip "no open PR for $SHA."
+
+          pr="$(gh api "repos/$REPO/pulls/$PR")"
+          jq -e --arg sha "$SHA" \
+            '.state == "open" and .head.sha == $sha and .base.ref == "main"
+             and .user.login == "dependabot[bot]"' <<<"$pr" >/dev/null ||
+            skip "#$PR is closed, has newer commits or is not from Dependabot."
+
+          # Dependabot lists every update with its type in the commit message.
+          commits="$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100")"
+          jq -e 'length > 0 and all(.[];
+              .author.login == "dependabot[bot]" and .commit.verification.verified)' \
+            <<<"$commits" >/dev/null || skip "#$PR has commits that are not from Dependabot."
+          jq -e '[.[].commit.message] | join("\n")
+              | [scan("(?m)^- dependency-name:")] as $deps
+              | [scan("(?m)^  update-type: version-update:semver-(?:minor|patch)$")] as $ok
+              | ($deps | length) > 0 and ($deps | length) == ($ok | length)' \
+            <<<"$commits" >/dev/null || skip "#$PR has a major or unlabelled update."
+
+          # The other workflows and CodeQL may still be running: wait for them.
+          for ((i = 0; ; i++)); do
+            checks="$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+              --jq '.check_runs[] | "\(.conclusion // "pending")\t\(.name)"')"
+            bad="$(grep -vE $'^(success|neutral|skipped|pending)\t' <<<"$checks" || true)"
+            [ -z "$bad" ] || skip "#$PR has checks that are not green: ${bad//$'\n'/, }"
+            grep -q $'^pending\t' <<<"$checks" || break
+            [ "$i" -lt 80 ] || skip "checks on #$PR are still running after 40 minutes."
+            sleep 30
+          done
+          grep -q $'^success\t' <<<"$checks" || skip "#$PR has no successful check."
+
+          # `sha` makes GitHub refuse the merge if the PR changed meanwhile.
+          if ! gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$SHA"; then
+            echo "::warning::GitHub refused to merge #$PR (conflict or missing check). Dependabot rebases conflicts itself."
+            exit 0
+          fi
+          echo "::notice::Merged #$PR."
+
+          # A merge made with this token does not trigger `push` workflows, so
+          # start the checks on main explicitly.
+          for workflow in $RERUN_ON_MAIN; do
+            gh api -X POST "repos/$REPO/actions/workflows/$workflow/dispatches" -f ref=main
+          done
