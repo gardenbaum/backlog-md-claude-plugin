@@ -51,12 +51,12 @@ test("a malformed task-list document (tasks missing) is reported as unavailable,
     assert.equal(r.reason, "unparseable");
   }));
 
-test("a non-1 schemaVersion is reported as schema-drift, not used", () =>
+test("an unknown schemaVersion is reported as schema-drift, not used", () =>
   withMode("schema-drift", async () => {
     const r = await taskView("BACK-1", opts);
     assert.equal(r.ok, false);
     assert.equal(r.reason, "schema-drift");
-    assert.equal(r.found, 2);
+    assert.equal(r.found, 3);
   }));
 
 test("unparseable stdout is reported, not thrown", () =>

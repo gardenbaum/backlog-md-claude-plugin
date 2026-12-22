@@ -8,14 +8,14 @@ before(async () => {
   available = await backlogAvailable();
 });
 
-test("the JSON envelope is still schemaVersion 1", async (t) => {
+test("the JSON envelope is a schemaVersion the plugin reads", async (t) => {
   if (!available) return t.skip("backlog CLI not installed");
   const p = await makeProject();
   try {
     const id = await p.createTask("Envelope check");
     const raw = await p.cli(["task", id, "--json"]);
     const doc = JSON.parse(raw.stdout);
-    assert.equal(doc.schemaVersion, 1);
+    assert.ok([1, 2].includes(doc.schemaVersion), `schemaVersion ${doc.schemaVersion}`);
     assert.equal(doc.kind, "task-view");
   } finally {
     p.cleanup();
