@@ -110,7 +110,7 @@ switch (mode) {
     break;
   }
   case "schema-drift":
-    out({ schemaVersion: 2, kind: "task-view", task: { id: "BACK-1" } });
+    out({ schemaVersion: 3, kind: "task-view", task: { id: "BACK-1" } });
     break;
   case "garbage":
     process.stdout.write("not json at all\n");

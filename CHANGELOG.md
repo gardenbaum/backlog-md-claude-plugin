@@ -22,6 +22,15 @@ When installing in both Claude Code and OMP, keep the marketplace name
 different marketplace names create separate IDs and leave both installations
 active instead of allowing OMP's replacement rule to apply.
 
+## 0.3.13 — 2026-12-22
+
+Backlog.md 2.x answers its JSON output with `schemaVersion` 2. The plugin knew
+version 1 only, reported `schema-drift` and degraded to a no-op: no brief at
+session start, no active task, no modified files recorded at session end. It
+reads both versions now. CI pins 2.0.5; the integration suite also passes
+against 1.50.1, so an older CLI keeps working. This repository's own backlog
+is on the 2.x data format.
+
 ## 0.3.12 — 2026-09-03
 
 The run that finished a task naming a file it had never touched. EDG-4 changed

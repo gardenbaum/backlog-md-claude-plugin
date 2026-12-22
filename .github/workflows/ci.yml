@@ -63,7 +63,7 @@ jobs:
         with:
           node-version: "24"
       - run: |
-          npm i -g --prefix "$RUNNER_TEMP/cli" backlog.md@1.50.1
+          npm i -g --prefix "$RUNNER_TEMP/cli" backlog.md@2.0.5
           echo "$RUNNER_TEMP/cli/bin" >> "$GITHUB_PATH"
       - run: node scripts/backlog-cc.mjs check-tasks
 
@@ -81,7 +81,7 @@ jobs:
       # runner (npm lost its own package.json), so the CLI goes into a
       # private prefix that is only added to PATH.
       - run: |
-          npm i -g --prefix "$RUNNER_TEMP/cli" backlog.md@1.50.1
+          npm i -g --prefix "$RUNNER_TEMP/cli" backlog.md@2.0.5
           echo "$RUNNER_TEMP/cli/bin" >> "$GITHUB_PATH"
       - run: backlog --version
       - run: npm run test:integration
